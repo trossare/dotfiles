@@ -1,7 +1,7 @@
 -- # Special Character translation
 -- # https://wiki.linuxquestions.org/wiki/List_of_keysyms
---
--- source = ./programs/chatterino.conf
+
+require("./programs/*")
 
 ---@param text unknown
 ---@param icon "warn" | "ok" | nil
@@ -44,9 +44,25 @@ local slopWorkspaceName = "slop"
 local slopWorkspace = "special:" .. slopWorkspaceName
 
 local terminal = "kitty"
-local hyprlauncher = "insnlauncher"
+local hyprlauncher = "hyprlauncher"
 
 hl.on("hyprland.start", function()
+	local ready = os.getenv("XDG_RUNTIME_DIR") .. "/tmux-resurrect-ready"
+	os.remove(ready)
+	hl.exec_cmd("tmux start-server")
+
+	---@param command string
+	---@param rules  table<string, string|boolean|number>
+	local function exec_after_for_tmux_resurrect(command, rules)
+		hl.exec_cmd(
+			string.format(
+				'while [ ! -e "$XDG_RUNTIME_DIR/tmux-resurrect-ready" ]; do sleep 0.1; done; exec %s',
+				command
+			),
+			rules
+		)
+	end
+
 	hl.exec_cmd("waybar")
 	hl.exec_cmd("hypridle")
 	hl.exec_cmd("systemctl --user start hyprpolkitagent")
@@ -55,11 +71,15 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd(hyprlauncher .. " -d")
 
 	hl.exec_cmd("zen-browser", { workspace = 1 .. " silent" })
-	hl.exec_cmd(terminal .. " tmux new-session -A -s main", { workspace = 2 .. " silent" })
-	hl.exec_cmd(terminal .. " tmux new-session -A -s alt", {
-		workspace = altWorkspace .. " silent",
-	})
+
+	exec_after_for_tmux_resurrect(terminal .. " tmux new-session -A -s main", { workspace = 2 .. " silent" })
 	hl.exec_cmd("gnome-text-editor", { workspace = 10 .. " silent" })
+
+	hl.exec_cmd(terminal .. " opencode", {
+		workspace = slopWorkspace .. " silent",
+	})
+
+	exec_after_for_tmux_resurrect(terminal .. " tmux new-session -A -s alt", { workspace = altWorkspace .. " silent" })
 end)
 
 hl.on("config.reloaded", function()
