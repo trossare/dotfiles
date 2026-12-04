@@ -56,7 +56,7 @@ local servers = {
         },
         inlayHints = {
           parameterNames = {
-            enabled = 'all',
+            enabled = 'literals',
           },
           parameterTypes = { enabled = true },
           variableTypes = { enabled = true },
@@ -144,11 +144,12 @@ vim.api.nvim_create_autocmd('LspAttach', {
 
     -- Rename the variable under your cursor.
     map('<leader>cr', function(args)
+      local win = vim.api.nvim_get_current_win()
       local old_name = vim.fn.expand '<cword>'
       vim.ui.input({ default = old_name, prompt = 'Rename symbol' }, function(new_name)
-        if new_name == nil then return end
-        if new_name == '' then return end
-        vim.lsp.buf.rename(new_name)
+        if new_name == nil or new_name == '' then return end
+        if not vim.api.nvim_win_is_valid(win) then return end
+        vim.api.nvim_win_call(win, function() vim.lsp.buf.rename(new_name) end)
       end)
     end, '[R]ename')
 

@@ -5,12 +5,20 @@ require('svelte-check').setup {
 
 --- @return boolean
 local function is_svelte_project()
-  local cwd = vim.fn.getcwd()
-  local svelte_config = vim.fs.find('svelte.config.js', {
-    path = cwd,
+  local uv = vim.uv
+  local node_modules_dir = vim.fs.find('node_modules', {
+    path = vim.fn.getcwd(),
     upward = true,
+    type = 'directory',
+    follow = true,
   })[1]
-  return svelte_config ~= nil
+
+  if node_modules_dir == nil then return false end
+
+  local stat = uv.fs_stat(vim.fs.joinpath(node_modules_dir, 'svelte'))
+  if stat and stat.type == 'directory' then return true end
+
+  return false
 end
 
 local function svelte_keymaps()

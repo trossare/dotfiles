@@ -7,7 +7,7 @@ M.setup = function()
   vim.ui.input = function(opts, on_confirm)
     local buf = vim.api.nvim_create_buf(false, false)
     vim.bo[buf].buftype = 'nofile'
-    vim.bo[buf].bufhidden = 'wipe'
+    vim.bo[buf].bufhidden = 'hide'
     vim.bo[buf].swapfile = false
 
     local editor_width = vim.o.columns
@@ -76,8 +76,9 @@ M.setup = function()
     local function close_input(value)
       if vim.api.nvim_get_mode().mode:match '^i' then vim.api.nvim_input '<C-\\><C-N>' end
       vim.schedule(function()
-        if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
         on_confirm(value)
+        if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
+        if vim.api.nvim_buf_is_valid(buf) and #vim.fn.win_findbuf(buf) == 0 then vim.api.nvim_buf_delete(buf, { force = true }) end
       end)
     end
 

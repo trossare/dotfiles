@@ -128,8 +128,9 @@ do
   vim.keymap.set('n', '<C-left>', '<C-w><')
   vim.keymap.set('n', '<C-right>', '<C-w>>')
 
-  -- Paste
+  -- Paste, Delete
   vim.keymap.set('v', 'p', '"_dP', { desc = 'Paste without overwriting register' })
+  -- vim.keymap.set('v', 'dd', '"_dd', { desc = 'Paste without overwriting register' })
 
   -- System clipboard
   vim.keymap.set({ 'n', 'v' }, '<leader>y', '"+y', { desc = 'Yank to clipboard' })
@@ -277,8 +278,9 @@ do
 
   vim.api.nvim_create_autocmd('FileType', {
     group = ft_group,
-    pattern = { 'typst' },
+    pattern = { 'typst', 'markdown' },
     callback = function()
+      vim.opt_local.spell = true
       vim.opt_local.wrap = true
       vim.opt_local.linebreak = true
       vim.opt_local.breakindent = true
@@ -790,6 +792,7 @@ do
   local function treesitter_try_attach(buf, language)
     -- Check if a parser exists and load it
     if not vim.treesitter.language.add(language) then return end
+
     -- Enable syntax highlighting and other treesitter features
     vim.treesitter.start(buf, language)
 
@@ -798,12 +801,12 @@ do
     -- vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
     -- vim.wo.foldmethod = 'expr'
 
-    -- Check if treesitter indentation is available for this language, and if so enable it
-    -- in case there is no indent query, the indentexpr will fallback to the vim's built in one
-    local has_indent_query = vim.treesitter.query.get(language, 'indents') ~= nil
-
-    -- Enable treesitter based indentation
-    if has_indent_query then vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()" end
+    -- -- Check if treesitter indentation is available for this language, and if so enable it
+    -- -- in case there is no indent query, the indentexpr will fallback to the vim's built in one
+    -- local has_indent_query = vim.treesitter.query.get(language, 'indents') ~= nil
+    --
+    -- -- Enable treesitter based indentation
+    -- if has_indent_query then vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()" end
   end
 
   local available_parsers = require('nvim-treesitter').get_available()
