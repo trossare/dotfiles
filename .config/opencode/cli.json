@@ -16,7 +16,9 @@
     "scrollbar": false,
     "thinking": "show",
     "new_location": "launch",
-    "markdown": "rendered"
+    "markdown": "rendered",
+    "grouping": "none",
+    "verbosity": "medium"
   },
   "animations": true,
   "debug": {
