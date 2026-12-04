@@ -1,0 +1,14 @@
+{
+  "bg-pink": "#FFB5F0",
+  "bg-purp": "#770070",
+  "bg-dark": "#121212",
+  "bg-black": "#000000",
+  "bg-primary": "@bg-black",
+  "color-primary": "white",
+  "nothing": "#680D0D",
+  "error-red": "#E01D1D",
+  "warning-yellow": "#FFE952",
+  "cool-green": "#26A65B",
+  "informative-purple": "#7B68EE",
+  "loading-orange": "#FF8C00"
+}

@@ -141,7 +141,7 @@
     "return-type": "json"
   },
   "custom/opencode": {
-    "interval": 60,
+    "interval": 10,
     "format": "{text}",
     "format-alt": "{alt}",
     "exec": "bun $XDG_CONFIG_HOME/waybar/scripts/opencode/main.ts",

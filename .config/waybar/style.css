@@ -1,13 +1,15 @@
-@define-color bg-pink #FFB5F0;
-@define-color bg-purp #770070;
-@define-color bg-dark #121212;
-@define-color bg-black #000000;
-@define-color bg-primary @bg-black;
-@define-color color-primary white;
-@define-color nothing #680D0D;
-@define-color error-red #E01D1D;
-@define-color warning-yellow #FFE952;
-@define-color cool-green #26A65B;
+/* @define-color bg-pink #FFB5F0; */
+/* @define-color bg-purp #770070; */
+/* @define-color bg-dark #121212; */
+/* @define-color bg-black #000000; */
+/* @define-color bg-primary @bg-black; */
+/* @define-color color-primary white; */
+/* @define-color nothing #680D0D; */
+/* @define-color error-red #E01D1D; */
+/* @define-color warning-yellow #FFE952; */
+/* @define-color cool-green #26A65B; */
+
+@import url("colors.css");
 
 * {
   border: none;

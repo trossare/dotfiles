@@ -2,6 +2,7 @@ import { readFile } from "fs/promises";
 import { fromPromise } from "neverthrow";
 import path from "path";
 import * as v from "valibot";
+import { getSessionCounts } from "./get-session-counts.js";
 
 type WaybarExecReturn = {
   text?: string;
@@ -35,6 +36,12 @@ const UsageSchema = v.object({
   }),
 });
 
+const ColorsSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.record(v.string(), v.string()),
+);
+
 function formatDate(instant: Temporal.Instant) {
   const time = instant.toZonedDateTimeISO("Europe/Stockholm");
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -56,7 +63,7 @@ function formattedUsageWindow(
 }
 
 async function main(): Promise<WaybarExecReturn> {
-  const stateHome = process.env.XDG_STATE_HOME || "/home/tross/.local/state";
+  const stateHome = process.env.XDG_STATE_HOME;
 
   if (stateHome == undefined) {
     throw Error("XDG_STATE_HOME not set");
@@ -87,18 +94,40 @@ async function main(): Promise<WaybarExecReturn> {
     usage.monthly.remaining,
   );
 
+  const colorsFile = `${process.env.XDG_CONFIG_HOME}/waybar/colors.json`;
+  const colors = v.parse(ColorsSchema, (await readFile(colorsFile)).toString());
+
   const remainingLabel = (() => {
-    if (minRemaining == 0) return "nothing";
-    if (minRemaining <= 20) return "low";
-    if (minRemaining <= 50) return "medium";
-    else return "high";
+    if (minRemaining == 0) return "color-primary";
+    if (minRemaining <= 20) return "error-red";
+    if (minRemaining <= 50) return "warning-yellow";
+    else return "cool-green";
   })();
 
+  const remainingText = (text: string) =>
+    `<span foreground="${colors[remainingLabel]}">${text}</span>`;
+
   const gauge = "";
+
+  const { active, unread } = await getSessionCounts();
+
+  const text = [
+    remainingText(gauge),
+    active != 0
+      ? `<span foreground="${colors["loading-orange"]}"> ${active}</span>`
+      : undefined,
+    unread != 0
+      ? `<span foreground="${colors["informative-purple"]}"> ${unread}</span>`
+      : undefined,
+  ]
+    .filter((value) => value != undefined)
+    .join(" ");
+
   return {
-    text: `${gauge}`,
-    alt: `${gauge} (${usage.rolling.remaining}% / ${usage.weekly.remaining}% / ${usage.monthly.remaining}%)`,
-    class: remainingLabel,
+    text,
+    alt: remainingText(
+      `${gauge} (${usage.rolling.remaining}% / ${usage.weekly.remaining}% / ${usage.monthly.remaining}%)`,
+    ),
     tooltip: [
       `Fetched at ${formatDate(Temporal.Now.instant())}`,
       formattedUsageWindow("Rolling", usage.rolling),
@@ -113,5 +142,8 @@ if (import.meta.main) {
   if (result.isOk()) {
     console.log(JSON.stringify(result.value));
     // console.log(result.value.tooltip);
-  } else console.log(JSON.stringify({ text: "fail" }));
+  } else
+    console.log(
+      JSON.stringify({ text: "fail", tooltip: String(result.error) }),
+    );
 }
