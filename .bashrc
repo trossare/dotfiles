@@ -27,6 +27,7 @@ alias tmux-session='tmux new-session -A -s'
 alias pptx2pdf='soffice --headless --convert-to pdf'
 alias source-bashrc='source $HOME/.bashrc'
 alias cups-webui='xdg-open http://localhost:631'
+alias pwd-cp='printf %s "$PWD" | wl-copy'
 
 ls_latest() {
   ls -laht -I "." -I ".." "$@" | head -8
