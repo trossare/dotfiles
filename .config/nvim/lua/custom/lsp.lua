@@ -43,31 +43,6 @@ local servers = {
     },
   },
 
-  vtsls = {
-    settings = {
-      vtsls = {
-        autoUseWorkspaceTsdk = true,
-      },
-      typescript = {
-        tsserver = {
-          pluginPaths = {
-            './node_modules',
-          },
-        },
-        inlayHints = {
-          parameterNames = {
-            enabled = 'literals',
-          },
-          parameterTypes = { enabled = true },
-          variableTypes = { enabled = true },
-          propertyDeclarationTypes = { enabled = true },
-          functionLikeReturnTypes = { enabled = true },
-          enumMemberValues = { enabled = true },
-        },
-      },
-    },
-  },
-
   svelte = {
     settings = {
       typescript = {
@@ -120,6 +95,10 @@ local servers = {
     },
   },
 }
+
+for name, server in pairs(require 'custom.typescript_lsp') do
+  servers[name] = server
+end
 
 -- Delete some ass built in lsp keymaps
 local del = function(mode, keys) pcall(vim.keymap.del, mode, keys) end
