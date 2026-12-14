@@ -75,7 +75,7 @@ hl.on("hyprland.start", function()
 	exec_after_for_tmux_resurrect(terminal .. " tmux new-session -A -s main", { workspace = 2 .. " silent" })
 	hl.exec_cmd("gnome-text-editor", { workspace = 10 .. " silent" })
 
-	hl.exec_cmd(terminal .. " opencode", {
+	hl.exec_cmd(terminal .. " oc-session main", {
 		workspace = slopWorkspace .. " silent",
 	})
 
@@ -334,6 +334,17 @@ hl.window_rule({
 	scroll_touchpad = 0.2,
 	match = {
 		class = "zen",
+	},
+})
+
+hl.window_rule({
+	name = "zen-browser-settings",
+	size = { 1450, 850 },
+	float = true,
+	center = true,
+	match = {
+		class = "zen",
+		title = "Settings",
 	},
 })
 
