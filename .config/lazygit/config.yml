@@ -1,6 +1,9 @@
 os:
   editPreset: nvim-remote
 
+update:
+  method: never
+
 gui:
   # nerdFontsVersion: "3"
   theme:

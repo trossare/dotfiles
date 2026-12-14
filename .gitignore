@@ -21,3 +21,6 @@
 
 !.config/opencode/
 !.config/opencode/**
+
+!.config/lazygit
+!.config/lazygit/**
