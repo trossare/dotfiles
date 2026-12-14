@@ -65,6 +65,21 @@ end
 
 return {
   tsc = {
+    settings = {
+      ['js/ts'] = {
+        inlayHints = {
+          parameterNames = {
+            enabled = 'literals',
+            suppressWhenArgumentMatchesName = true,
+          },
+          parameterTypes = { enabled = true },
+          variableTypes = { enabled = true },
+          propertyDeclarationTypes = { enabled = true },
+          functionLikeReturnTypes = { enabled = true },
+          enumMemberValues = { enabled = true },
+        },
+      },
+    },
     cmd = function(dispatchers, config)
       local workspace_tsc = vim.fs.joinpath(config.root_dir, 'node_modules', '.bin', 'tsc')
       local cmd = tsc_version(workspace_tsc) and workspace_tsc or 'tsc'

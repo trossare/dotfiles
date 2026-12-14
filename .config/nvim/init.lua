@@ -253,7 +253,7 @@ do
   vim.api.nvim_create_autocmd('TextYankPost', {
     desc = 'Highlight when yanking (copying) text',
     group = vim.api.nvim_create_augroup('kickstart-highlight-yank', { clear = true }),
-    callback = function() vim.hl.on_yank() end,
+    callback = function() vim.hl.hl_op() end,
   })
 
   local ft_group = vim.api.nvim_create_augroup('FileTypeSettings', { clear = true })
@@ -606,7 +606,7 @@ do
     pickers = {
       lsp_references = {
         file_ignore_patterns = {
-          '/%.',
+          '/%.git/',
         },
       },
     },
@@ -833,22 +833,12 @@ do
   })
 end
 
--- ============================================================
--- SECTION 10: OPTIONAL EXAMPLES / NEXT STEPS
--- kickstart.plugins.* examples
--- ============================================================
 do
-  -- require 'kickstart.plugins.debug'
-  -- require 'kickstart.plugins.indent_line'
-  -- require 'kickstart.plugins.lint'
-  -- require 'kickstart.plugins.autopairs'
-  -- require 'kickstart.plugins.gitsigns' -- adds gitsigns recommended keymaps
+  vim.pack.add {
+    'https://github.com/MeanderingProgrammer/render-markdown.nvim',
+  }
 
   require 'kickstart.plugins.neo-tree'
-
-  -- Custom plugins (custom plugins)
   require 'custom.plugins'
   require('custom.plugins.ui').setup()
 end
--- The line beneath this is called `modeline`. See `:help modeline`
--- vim: ts=2 sts=2 sw=2 et
