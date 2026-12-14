@@ -1,4 +1,4 @@
-import { readFile } from "fs/promises";
+import { readFile, writeFile } from "fs/promises";
 import { fromPromise } from "neverthrow";
 import path from "path";
 import * as v from "valibot";
@@ -11,6 +11,8 @@ type WaybarExecReturn = {
   class?: string;
   percentage?: string;
 };
+
+const USAGE_MIN_INTERVAL_MS = 30_000;
 
 const UsageWindowSchema = v.pipe(
   v.object({
@@ -42,6 +44,11 @@ const ColorsSchema = v.pipe(
   v.record(v.string(), v.string()),
 );
 
+const UsageCacheSchema = v.object({
+  fetchedAt: v.number(),
+  response: v.unknown(),
+});
+
 function formatDate(instant: Temporal.Instant) {
   const time = instant.toZonedDateTimeISO("Europe/Stockholm");
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -62,13 +69,23 @@ function formattedUsageWindow(
   return `${type}: ${usage.remaining}% ${formatDate(usage.resetsAt)}`;
 }
 
-async function main(): Promise<WaybarExecReturn> {
-  const stateHome = process.env.XDG_STATE_HOME;
-
-  if (stateHome == undefined) {
-    throw Error("XDG_STATE_HOME not set");
+async function readUsageCache(cachePath: string) {
+  try {
+    return v.parse(
+      UsageCacheSchema,
+      JSON.parse(await readFile(cachePath, "utf8")),
+    );
+  } catch {
+    return undefined;
   }
+}
 
+function isFresh(fetchedAt: number) {
+  const age = Date.now() - fetchedAt;
+  return age >= 0 && age < USAGE_MIN_INTERVAL_MS;
+}
+
+async function fetchUsageCache(stateHome: string, cachePath: string) {
   const keyPath = path.resolve(stateHome, "waybar-scripts", "opencode_go");
   const key = await readFile(keyPath, "utf8").then((text) =>
     text.replace(/\r?\n$/, ""),
@@ -86,7 +103,33 @@ async function main(): Promise<WaybarExecReturn> {
     );
   }
 
-  const { usage } = v.parse(UsageSchema, await usageResponse.json());
+  const usageCache = {
+    fetchedAt: Date.now(),
+    response: await usageResponse.json(),
+  };
+  await writeFile(cachePath, JSON.stringify(usageCache));
+  return usageCache;
+}
+
+async function main(): Promise<WaybarExecReturn> {
+  const stateHome = process.env.XDG_STATE_HOME;
+
+  if (stateHome == undefined) {
+    throw Error("XDG_STATE_HOME not set");
+  }
+
+  const cachePath = path.resolve(
+    stateHome,
+    "waybar-scripts",
+    "opencode_usage.json",
+  );
+  const cached = await readUsageCache(cachePath);
+  const usageCache =
+    cached != undefined && isFresh(cached.fetchedAt)
+      ? cached
+      : await fetchUsageCache(stateHome, cachePath);
+
+  const { usage } = v.parse(UsageSchema, usageCache.response);
 
   const minRemaining = Math.min(
     usage.rolling.remaining,
@@ -129,7 +172,7 @@ async function main(): Promise<WaybarExecReturn> {
       `${gauge} (${usage.rolling.remaining}% / ${usage.weekly.remaining}% / ${usage.monthly.remaining}%)`,
     ),
     tooltip: [
-      `Fetched at ${formatDate(Temporal.Now.instant())}`,
+      `Fetched at ${formatDate(Temporal.Instant.fromEpochMilliseconds(usageCache.fetchedAt))}`,
       formattedUsageWindow("Rolling", usage.rolling),
       formattedUsageWindow("Weekly", usage.weekly),
       formattedUsageWindow("Monthly", usage.monthly),
