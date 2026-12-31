@@ -15,7 +15,7 @@ hl.config({
 
 hl.monitor({
 	output = "eDP-1",
-	mode = "preferred",
+	mode = "2880x1920@60",
 	position = "auto",
 	scale = 1.67,
 })
@@ -49,6 +49,24 @@ local slopWorkspace = create_special_workspace("slop")
 local terminal = "kitty"
 local hyprlauncher = "hyprlauncher"
 
+-- Load environment
+local home = os.getenv("HOME")
+local path = home .. "/.config/environment.d/10-session.conf"
+local file, err = io.open(path, "r")
+
+if file then
+	for line in file:lines() do
+		local key, value = line:match("^([%w_]+)=(.*)$")
+		if key then
+			value = value:gsub("%${HOME}", home)
+			hl.env(key, value)
+		end
+	end
+	file:close()
+else
+	notify(err, "warn")
+end
+
 hl.on("hyprland.start", function()
 	---@param command string
 	---@param rules  table<string, string|boolean|number>
@@ -68,7 +86,7 @@ hl.on("hyprland.start", function()
 	exec_after_for_tmux_resurrect(terminal .. " tmux new-session -A -s main", { workspace = 2 .. " silent" })
 	hl.exec_cmd("gnome-text-editor", { workspace = 10 .. " silent" })
 
-	hl.exec_cmd(terminal .. " oc-launcher --last", {
+	hl.exec_cmd(terminal .. " oc-launcher", {
 		workspace = slopWorkspace.full .. " silent",
 	})
 
@@ -76,16 +94,6 @@ hl.on("hyprland.start", function()
 		terminal .. " tmux new-session -A -s x-alt",
 		{ workspace = altWorkspace.full .. " silent" }
 	)
-end)
-
-hl.on("config.reloaded", function()
-	hl.env("XDG_CONFIG_HOME", os.getenv("HOME") .. "/.config")
-	hl.env("XDG_STATE_HOME", os.getenv("HOME") .. "/.local/state")
-	hl.env("XDG_DATA_HOME", os.getenv("HOME") .. "/.local/share")
-	-- hl.env("GDK_SCALE", "2")
-	hl.env("XCURSOR_SIZE", "24")
-	hl.env("HYPRCURSOR_SIZE", "24")
-	hl.env("REGISTRY_AUTH_FILE", os.getenv("HOME") .. "/.config/containers/auth.json")
 end)
 
 hl.on("hyprland.shutdown", function()
