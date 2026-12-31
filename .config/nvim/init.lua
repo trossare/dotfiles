@@ -1,3 +1,5 @@
+local nvim_pid = vim.fn.getpid()
+
 -- ============================================================
 -- SECTION 1: OPTIONS
 -- Core Neovim settings, leaders, options, basic keymaps, basic autocmds
@@ -695,6 +697,8 @@ end
 -- conform.nvim setup and keymap
 -- ============================================================
 do
+  local prettierd_runtime = vim.fs.joinpath(vim.fn.stdpath 'run', 'nvim.' .. vim.fn.getpid())
+
   -- [[ Formatting ]]
   vim.pack.add { gh 'stevearc/conform.nvim' }
   require('conform').setup {
@@ -716,15 +720,39 @@ do
     default_format_opts = {
       lsp_format = 'fallback',
     },
-
+    formatters = {
+      prettierd = {
+        env = { XDG_RUNTIME_DIR = prettierd_runtime },
+      },
+    },
     formatters_by_ft = {
       lua = { 'stylua' },
       typescript = { 'prettierd' },
       svelte = { 'prettierd' },
+      json = { 'prettierd' },
     },
   }
 
   vim.keymap.set({ 'n', 'v' }, '<leader>f', function() require('conform').format { async = true } end, { desc = '[F]ormat buffer' })
+
+  -- Kill only the daemons this instance launched
+  vim.api.nvim_create_autocmd('VimLeavePre', {
+    group = vim.api.nvim_create_augroup('StopOwnPrettierd', { clear = true }),
+    callback = function()
+      local prettierd = vim.fn.exepath 'prettierd'
+      if prettierd == '' or vim.fn.isdirectory(prettierd_runtime) == 0 then
+        return -- never formatted anything this session
+      end
+
+      local result = vim
+        .system({ prettierd, 'stop' }, {
+          env = { XDG_RUNTIME_DIR = prettierd_runtime },
+        })
+        :wait(2000)
+
+      if result.code == 0 and result.signal == 0 then vim.fn.delete(prettierd_runtime, 'rf') end
+    end,
+  })
 end
 
 -- ============================================================
