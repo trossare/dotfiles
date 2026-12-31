@@ -240,6 +240,7 @@ tooltip label {
   color: @warning-yellow;
 }
 
+#custom-chatgpt,
 #custom-opencode {
   background-color: @bg-primary;
   border-radius: 5px;

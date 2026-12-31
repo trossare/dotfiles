@@ -1,0 +1,16 @@
+{
+  "name": "chatgpt",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "neverthrow": "^8.2.0",
+    "valibot": "^1.6.0"
+  }
+}

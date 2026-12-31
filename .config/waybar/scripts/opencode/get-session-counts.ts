@@ -7,6 +7,7 @@ type Session = {
     updated?: number | string
     idle?: number | string | null
     viewed?: number | string | null
+    archived?: number | string | null
   }
 }
 
@@ -49,6 +50,8 @@ function timestampMs(value: number | string | null | undefined): number | undefi
 }
 
 function isUnread(session: Session): boolean {
+  if (session.time?.archived != null) return false
+
   const idle = timestampMs(session.time?.idle)
   if (idle === undefined) return false
 

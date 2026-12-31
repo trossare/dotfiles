@@ -1,0 +1,35 @@
+# Build from this directory: podman build -t localhost/waybar-codex .
+FROM docker.io/library/debian:bookworm-slim AS download
+
+# Official x86_64 Linux release. Update the version and digest together.
+ARG CODEX_VERSION=0.180.0
+ARG CODEX_SHA256=5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl
+
+WORKDIR /download
+RUN set -eu; \
+    binary=codex-x86_64-unknown-linux-musl; \
+    curl --fail --silent --show-error --location --retry 3 \
+        "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/${binary}.tar.gz" \
+        -o codex.tar.gz; \
+    echo "${CODEX_SHA256}  codex.tar.gz" | sha256sum --check -; \
+    tar -xzf codex.tar.gz "${binary}"; \
+    install -m 0755 "${binary}" /usr/local/bin/codex
+
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 1000 --user-group codex \
+    && install -d -m 0700 -o codex -g codex /home/codex/.codex
+
+COPY --from=download /usr/local/bin/codex /usr/local/bin/codex
+ENV HOME=/home/codex CODEX_HOME=/home/codex/.codex
+USER codex
+WORKDIR /home/codex
+VOLUME ["/home/codex/.codex"]
+
+# Default to JSON-RPC over stdio. Override CMD with "login --device-auth" for setup.
+ENTRYPOINT ["/usr/local/bin/codex"]
+CMD ["app-server"]

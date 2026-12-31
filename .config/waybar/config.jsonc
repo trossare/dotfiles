@@ -11,6 +11,7 @@
     "memory",
     "custom/backup",
     "custom/opencode",
+    "custom/chatgpt",
     // "hyprland/workspaces",
     "tray",
     "hyprland/submap"
@@ -138,6 +139,14 @@
     },
     "on-click-right": "notify-send 'waybar - spotifyd' \"$(playerctl-focus spotifyd)\"",
     "exec": "$HOME/.config/waybar/scripts/spotifyd.sh",
+    "return-type": "json"
+  },
+  "custom/chatgpt": {
+    "interval": 30,
+    "signal": 8,
+    "exec": "bun $HOME/.config/waybar/scripts/chatgpt/index.ts",
+    "on-click": "bun $HOME/.config/waybar/scripts/chatgpt/index.ts --cycle",
+    "exec-on-event": false,
     "return-type": "json"
   },
   "custom/opencode": {
