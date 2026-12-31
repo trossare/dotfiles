@@ -1,7 +1,5 @@
--- # Special Character translation
--- # https://wiki.linuxquestions.org/wiki/List_of_keysyms
-
 require("./programs/*")
+require("lua.focus_under_cursor")
 
 ---@param text unknown
 ---@param icon "warn" | "ok" | nil
@@ -37,30 +35,25 @@ hl.on("config.reloaded", function()
 	hl.env(ENV_NAME, reloadedCount)
 end)
 
-local altWorkspaceName = "alt"
-local altWorkspace = "special:" .. altWorkspaceName
+---@param label string r
+local function create_special_workspace(label)
+	return {
+		label = label,
+		full = "special:" .. label,
+	}
+end
 
-local slopWorkspaceName = "slop"
-local slopWorkspace = "special:" .. slopWorkspaceName
+local altWorkspace = create_special_workspace("alt")
+local slopWorkspace = create_special_workspace("slop")
 
 local terminal = "kitty"
 local hyprlauncher = "hyprlauncher"
 
 hl.on("hyprland.start", function()
-	local ready = os.getenv("XDG_RUNTIME_DIR") .. "/tmux-resurrect-ready"
-	os.remove(ready)
-	hl.exec_cmd("tmux start-server")
-
 	---@param command string
 	---@param rules  table<string, string|boolean|number>
 	local function exec_after_for_tmux_resurrect(command, rules)
-		hl.exec_cmd(
-			string.format(
-				'while [ ! -e "$XDG_RUNTIME_DIR/tmux-resurrect-ready" ]; do sleep 0.1; done; exec %s',
-				command
-			),
-			rules
-		)
+		hl.exec_cmd(string.format("systemctl --user start tmux-server.service && exec %s", command), rules)
 	end
 
 	hl.exec_cmd("waybar")
@@ -75,11 +68,14 @@ hl.on("hyprland.start", function()
 	exec_after_for_tmux_resurrect(terminal .. " tmux new-session -A -s main", { workspace = 2 .. " silent" })
 	hl.exec_cmd("gnome-text-editor", { workspace = 10 .. " silent" })
 
-	hl.exec_cmd(terminal .. " oc-session main", {
-		workspace = slopWorkspace .. " silent",
+	hl.exec_cmd(terminal .. " oc-launcher --last", {
+		workspace = slopWorkspace.full .. " silent",
 	})
 
-	exec_after_for_tmux_resurrect(terminal .. " tmux new-session -A -s alt", { workspace = altWorkspace .. " silent" })
+	exec_after_for_tmux_resurrect(
+		terminal .. " tmux new-session -A -s x-alt",
+		{ workspace = altWorkspace.full .. " silent" }
+	)
 end)
 
 hl.on("config.reloaded", function()
@@ -89,6 +85,11 @@ hl.on("config.reloaded", function()
 	-- hl.env("GDK_SCALE", "2")
 	hl.env("XCURSOR_SIZE", "24")
 	hl.env("HYPRCURSOR_SIZE", "24")
+	hl.env("REGISTRY_AUTH_FILE", os.getenv("HOME") .. "/.config/containers/auth.json")
+end)
+
+hl.on("hyprland.shutdown", function()
+	os.execute("systemctl --user stop tmux-server.service")
 end)
 
 hl.config({
@@ -107,8 +108,8 @@ hl.config({
 		},
 
 		resize_on_border = false,
-
 		layout = "dwindle",
+		no_focus_fallback = true,
 	},
 
 	decoration = {
@@ -187,7 +188,7 @@ hl.config({
 })
 
 hl.workspace_rule({
-	workspace = altWorkspace,
+	workspace = altWorkspace.full,
 	layout = "scrolling",
 })
 
@@ -202,38 +203,45 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(hyprlauncher .. " -t"))
 hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("epic-command-menu"))
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd(terminal .. " --class waybar-tui impala"))
 
-for _, direction in ipairs({ "left", "right", "up", "down" }) do
-	hl.bind(mainMod .. " + " .. direction, hl.dsp.focus({ direction = direction }))
-	hl.bind(mainMod .. " + CTRL + " .. direction, function()
-		local function safe_active_monitor()
-			local monitor = hl.get_active_monitor()
-			if monitor == nil then
-				error("monitor nil")
-			end
-			return monitor
-		end
-
-		local ok, result = pcall(function()
-			local current = safe_active_monitor()
-			hl.dispatch(hl.dsp.focus({ direction = direction }))
-			local other = safe_active_monitor()
-			hl.dispatch(hl.dsp.focus({ monitor = current }))
-
-			if current.id == other.name then
-				return
+for direction, binds in pairs({
+	["left"] = { "left", "h" },
+	["right"] = { "right", "l" },
+	["up"] = { "up", "k" },
+	["down"] = { "down", "j" },
+}) do
+	for _, bind in ipairs(binds) do
+		hl.bind(mainMod .. " + " .. bind, hl.dsp.focus({ direction = direction }))
+		hl.bind(mainMod .. " + CTRL + " .. bind, function()
+			local function safe_active_monitor()
+				local monitor = hl.get_active_monitor()
+				if monitor == nil then
+					error("monitor nil")
+				end
+				return monitor
 			end
 
-			hl.dispatch(hl.dsp.workspace.swap_monitors({
-				monitor1 = current.id,
-				monitor2 = other.id,
-			}))
-			hl.dispatch(hl.dsp.focus({ monitor = other }))
+			local ok, result = pcall(function()
+				local current = safe_active_monitor()
+				hl.dispatch(hl.dsp.focus({ direction = direction }))
+				local other = safe_active_monitor()
+				hl.dispatch(hl.dsp.focus({ monitor = current }))
+
+				if current.id == other.name then
+					return
+				end
+
+				hl.dispatch(hl.dsp.workspace.swap_monitors({
+					monitor1 = current.id,
+					monitor2 = other.id,
+				}))
+				hl.dispatch(hl.dsp.focus({ monitor = other }))
+			end)
+
+			if not ok then
+				notify(result, "warn")
+			end
 		end)
-
-		if not ok then
-			notify(result, "warn")
-		end
-	end)
+	end
 end
 
 for i = 1, 10 do
@@ -242,14 +250,17 @@ for i = 1, 10 do
 	hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
 end
 
-hl.bind(mainMod .. " + D", hl.dsp.workspace.toggle_special(altWorkspaceName))
-hl.bind(mainMod .. " + SHIFT + D", hl.dsp.window.move({ workspace = altWorkspace }))
+hl.bind(mainMod .. " + D", hl.dsp.workspace.toggle_special(altWorkspace.label))
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.window.move({ workspace = altWorkspace.full }))
 
-hl.bind(mainMod .. " + A", hl.dsp.workspace.toggle_special(slopWorkspaceName))
-hl.bind(mainMod .. " + SHIFT + A", hl.dsp.window.move({ workspace = slopWorkspace }))
+hl.bind(mainMod .. " + A", hl.dsp.workspace.toggle_special(slopWorkspace.label))
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.window.move({ workspace = slopWorkspace.full }))
 
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+-- Navigate windows
+-- hl.bind(mainMod .. " + H")
 
 hl.bind(
 	"XF86AudioRaiseVolume",
@@ -298,7 +309,7 @@ hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), { locked = tru
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
 
 -- Lock screen
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock"))
+hl.bind(mainMod .. " + odiaeresis", hl.dsp.exec_cmd("hyprlock"))
 
 -- Screenshot
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("hyprshot -m region --clipboard-only"))
@@ -350,11 +361,12 @@ hl.window_rule({
 
 -- Smaller window in special workspaces (mod + d/a)
 hl.workspace_rule({
-	workspace = altWorkspace,
+	workspace = altWorkspace.full,
 	gaps_out = 40,
 })
+
 hl.workspace_rule({
-	workspace = slopWorkspace,
+	workspace = slopWorkspace.full,
 	gaps_out = 40,
 })
 
@@ -383,6 +395,7 @@ hl.window_rule({
 	size = { 560, 315 },
 	-- position = { 1130, 140 },
 	float = true,
+	-- no_focus = true,
 	keep_aspect_ratio = true,
 	pin = true,
 	match = {
@@ -442,7 +455,7 @@ hl.window_rule({
 -- Legcord
 hl.window_rule({
 	name = "legcord",
-	workspace = altWorkspace .. " silent",
+	workspace = altWorkspace.full .. " silent",
 	scroll_touchpad = 0.1,
 	match = {
 		class = "legcord",
@@ -451,10 +464,19 @@ hl.window_rule({
 
 hl.window_rule({
 	name = "legcord-loading",
-	workspace = altWorkspace,
+	workspace = altWorkspace.full,
 	match = {
 		class = "legcord",
 		title = "Legcord",
+	},
+})
+
+hl.window_rule({
+	name = "playwright",
+	workspace = altWorkspace.full .. " silent",
+	match = {
+		class = "chromium-browser",
+		initial_title = ".*Google Chrome for Testing.*",
 	},
 })
 
@@ -469,7 +491,7 @@ hl.window_rule({
 
 hl.window_rule({
 	name = "thunderbird",
-	workspace = altWorkspace,
+	workspace = altWorkspace.full,
 	match = {
 		class = "org.mozilla.Thunderbird",
 	},
