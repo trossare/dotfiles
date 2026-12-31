@@ -32,5 +32,8 @@
   },
   "theme": {
     "name": "opencode"
+  },
+  "prompt": {
+    "hints": true
   }
 }
