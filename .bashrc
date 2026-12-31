@@ -12,30 +12,3 @@ for i in "$HOME/.bashrc.d"/*.sh; do
   fi
 done
 unset i
-
-export EDITOR=nvim
-
-bind '"\C-h": backward-kill-word'
-
-alias ls='ls --color=auto'
-alias grep='grep --color=auto'
-
-alias lg='lazygit'
-alias ff='fastfetch'
-
-alias tmux-session='tmux new-session -A -s'
-alias pptx2pdf='soffice --headless --convert-to pdf'
-alias source-bashrc='source $HOME/.bashrc'
-alias cups-webui='xdg-open http://localhost:631'
-alias pwd-cp='printf %s "$PWD" | wl-copy'
-
-ls_latest() {
-  ls -laht -I "." -I ".." "$@" | head -8
-}
-alias latest='ls_latest'
-
-alias ntp-status='timedatectl timesync-status'
-
-if [ -d "$HOME/.local/bin" ]; then
-  PATH="$PATH:$HOME/.local/bin"
-fi
