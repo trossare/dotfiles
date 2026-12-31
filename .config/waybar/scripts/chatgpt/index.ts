@@ -1,8 +1,22 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { getUsage } from "./usage";
+import { iconPath, timeLeftPercent, updateIcon, usageSvg } from "./ring";
+import { tierRates } from "./estimate";
+import {
+  observe,
+  openHistory,
+  saveTotals,
+  type ModelUsage,
+} from "./observations";
 
 const day = 86_400_000;
 const labelDuration = 3_000;
@@ -14,6 +28,7 @@ export const periods = [
 ] as const;
 type Period = (typeof periods)[number];
 type Usage = {
+  limits?: { planType?: string | null };
   weekly: { percent: number; resetAt: number };
   fiveHour?: { percent: number };
   fetchedAt?: number;
@@ -56,16 +71,40 @@ const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumSignificantDigits: 3,
 });
-type ModelUsage = { tokens: number[]; cost?: number };
+function addModel(
+  models: Map<string, ModelUsage>,
+  model: string,
+  counts: number[],
+  cost?: number,
+) {
+  const previous = models.get(model);
+  if (!previous) models.set(model, { tokens: [...counts], cost });
+  else {
+    if (previous.cost !== undefined && cost !== undefined)
+      previous.cost += cost;
+    counts.forEach((count, i) => {
+      previous.tokens[i]! += count;
+    });
+  }
+}
 
 function table(models: Map<string, ModelUsage>) {
   if (!models.size) return "No OpenAI usage in this range.";
-  const headers = ["Model", ...buckets, "Total", "Cost"];
-  const rows = [...models]
+  const entries = [...models];
+  const visible = buckets
+    .map((_, i) => i)
+    .filter((i) => entries.some(([, model]) => model.tokens[i] !== 0));
+  const headers = [
+    "Model",
+    ...visible.map((i) => buckets[i]!),
+    "Total",
+    "Cost",
+  ];
+  const rows = entries
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, { tokens, cost }]) => [
       name,
-      ...tokens.map(compact.format),
+      ...visible.map((i) => compact.format(tokens[i]!)),
       compact.format(sum(tokens)),
       money(cost),
     ]);
@@ -87,9 +126,11 @@ export function render(
   usage: Usage,
   period: Period,
   now: number,
-  selectedAt = 0,
+  observationDb?: Database,
+  needsTotals = !!observationDb,
 ) {
   const { resetAt, percent } = usage.weekly;
+  const fetchedAt = usage.fetchedAt ?? now;
   const start = {
     "Since reset": resetAt,
     "7 days": now - 7 * day,
@@ -105,6 +146,7 @@ export function render(
       AND data ->> '$.tokens' IS NOT NULL
   `);
   const models = new Map<string, ModelUsage>();
+  const weeklyModels = new Map<string, ModelUsage>();
   let weekly = 0,
     total = 0;
   let weeklyPriced = true,
@@ -123,36 +165,47 @@ export function render(
       (acc, price, i) => acc + (price * counts[i]!) / 1_000_000,
       0,
     );
-    if (step.created >= resetAt) {
+    if (step.created >= resetAt && step.created <= fetchedAt) {
+      if (needsTotals) addModel(weeklyModels, step.model, counts, cost);
       if (cost !== undefined) weekly += cost;
       else weeklyPriced = false;
     }
     if (step.created < start) continue;
     if (cost !== undefined) total += cost;
     else allPriced = false;
-    const previous = models.get(step.model);
-    if (!previous) models.set(step.model, { tokens: counts, cost });
-    else {
-      if (previous.cost !== undefined && cost !== undefined)
-        previous.cost += cost;
-      counts.forEach((count, i) => {
-        previous.tokens[i] += count;
-      });
-    }
+    addModel(models, step.model, counts, cost);
   }
+  if (observationDb && needsTotals)
+    saveTotals(
+      observationDb,
+      fetchedAt,
+      weeklyModels,
+      weeklyPriced ? weekly : null,
+    );
+  const plan = usage.limits?.planType;
+  const rates =
+    observationDb && plan && plan !== "unknown" && !usage.stale
+      ? tierRates(observationDb, plan, resetAt + 7 * day, fetchedAt)
+      : undefined;
   const perPoint =
-    weeklyPriced && percent > 0 && !usage.stale ? weekly / percent : undefined;
-  const short = usage.fiveHour ? `${100 - usage.fiveHour.percent}% / ` : "";
+    weeklyPriced && !usage.stale && percent > 0
+      ? rates
+        ? rates.weekly
+        : weekly / percent
+      : undefined;
+  const short = usage.fiveHour ? `5h: ${100 - usage.fiveHour.percent}% left · ` : "";
+  const pace = timeLeftPercent(resetAt + 7 * day, 7 * day, now);
   const date = (ms: number) =>
     new Date(ms).toLocaleString("sv-SE", {
       dateStyle: "short",
       timeStyle: "short",
     });
   return {
-    text: `${short}${100 - percent}%${now - selectedAt < labelDuration ? ` [${period}]` : ""}`,
+    text: "",
     tooltip: [
       `<b>OpenAI · ${period}</b>   API estimate: ${money(allPriced ? total : undefined)}`,
-      `${money(perPoint)} per 1% since weekly reset · ${date(resetAt)}`,
+      `${short}Weekly: ${100 - percent}% left${usage.stale ? "" : ` · ${Math.round(pace)}% of week left`}`,
+      `${money(perPoint)} / ${money(rates?.allTime)} per 1% · This week / All time`,
       `Weekly reset: ${date(resetAt + 7 * day)} · Click to cycle range`,
       ...(usage.stale
         ? [`<b>Stale usage</b> · Last updated ${date(usage.fetchedAt!)}`]
@@ -164,41 +217,127 @@ export function render(
   };
 }
 
-async function main() {
-  const dir = join(
-    process.env.XDG_STATE_HOME || join(homedir(), ".local/state"),
-    "waybar-scripts",
-  );
-  const path = join(dir, "chatgpt-period");
-  let period: Period = periods[0];
-  let selectedAt = 0;
+const dir = join(
+  process.env.XDG_STATE_HOME || join(homedir(), ".local/state"),
+  "waybar-scripts",
+);
+const periodFile = "chatgpt-period";
+const path = join(dir, periodFile);
+
+function readPeriod(): Period {
   try {
     const saved = readFileSync(path, "utf8").trim();
-    period = periods.find((p) => p === saved) ?? period;
-    selectedAt = statSync(path).mtimeMs;
+    return periods.find((p) => p === saved) ?? periods[0];
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return periods[0];
   }
+}
+
+export function withLabel(
+  snapshot: ReturnType<typeof render>,
+  period?: Period,
+) {
+  return period
+    ? { ...snapshot, text: `${snapshot.text} [${period}]` }
+    : snapshot;
+}
+
+function stream() {
+  let period = readPeriod();
+  let latest = { text: "…", tooltip: "" };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let suffix = "";
+  const publish = () => {
+    const output = withLabel(latest, timer ? period : undefined);
+    // Waybar caches identical markup after stripping the embedded icon.
+    suffix = suffix ? "" : "\u200b";
+    const text = `\\0icon\\1f${iconPath}\\n${output.text}${suffix}`;
+    console.log(JSON.stringify({ ...output, text }));
+  };
+
+  // Keep the stream responsive while a child fetches usage and scans SQLite.
+  let busy = false;
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    const requested = period;
+    try {
+      const child = Bun.spawn(
+        [process.execPath, import.meta.path, "--snapshot", requested],
+        {
+          stdout: "pipe",
+        },
+      );
+      const output = (await new Response(child.stdout).json()) as ReturnType<
+        typeof render
+      >;
+      if (requested === period) {
+        latest = output;
+        publish();
+      }
+    } catch {
+      latest = { text: "GPT ?", tooltip: "Could not read the usage summary" };
+      publish();
+    } finally {
+      busy = false;
+      if (requested !== period) void refresh();
+    }
+  }
+  watch(dir, (_, file) => {
+    if (file !== periodFile) return;
+    const next = readPeriod();
+    if (next === period) return;
+    period = next;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      publish();
+    }, labelDuration);
+    publish();
+    void refresh();
+  });
+  setInterval(refresh, 30_000);
+  void refresh();
+}
+
+async function main() {
+  mkdirSync(dir, { recursive: true });
+  if (Bun.argv.includes("--watch")) return stream();
+  const period =
+    Bun.argv[2] === "--snapshot"
+      ? (periods.find((p) => p === Bun.argv[3]) ?? readPeriod())
+      : readPeriod();
   if (Bun.argv.includes("--cycle")) {
-    mkdirSync(dir, { recursive: true });
+    const tmp = `${path}.${process.pid}`;
     writeFileSync(
-      path,
+      tmp,
       periods[(periods.indexOf(period) + 1) % periods.length]!,
     );
-    const clickedAt = statSync(path).mtimeMs;
-    const refresh = () => Bun.spawnSync(["pkill", "-RTMIN+8", "-x", "waybar"]);
-    refresh();
-    await Bun.sleep(labelDuration);
-    if (statSync(path).mtimeMs === clickedAt) refresh();
+    renameSync(tmp, path);
     return;
   }
-  mkdirSync(dir, { recursive: true });
-  const usage = await getUsage(dir);
+  const usage = await getUsage(dir, Bun.argv.includes("--refresh"));
+  const dataDir = join(
+    process.env.XDG_DATA_HOME || join(homedir(), ".local/share"),
+    "waybar-scripts",
+    "chatgpt",
+  );
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  using history = openHistory(dataDir);
+  const needsTotals = !usage.stale && observe(history, usage);
   const result = Bun.spawnSync(["opencode", "debug", "paths", "db"]);
   if (!result.success) throw Error("Cannot locate OpenCode database");
   using db = new Database(result.stdout.toString().trim(), { readonly: true });
   const now = Date.now();
-  console.log(JSON.stringify(render(db, usage, period, now, selectedAt)));
+  try {
+    updateIcon(usageSvg(usage.limits, now, usage.stale));
+  } catch (error) {
+    console.error("Could not update ChatGPT icon:", error);
+  }
+  console.log(
+    JSON.stringify(render(db, usage, period, now, history, needsTotals)),
+  );
 }
 
 if (import.meta.main) {

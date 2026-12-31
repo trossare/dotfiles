@@ -10,6 +10,7 @@
 /* @define-color cool-green #26A65B; */
 
 @import url("colors.css");
+@import url("scripts/ai-status/style.css");
 
 * {
   border: none;
@@ -29,7 +30,7 @@ window#waybar {
 }
 
 tooltip {
-  background: rgba(12, 12, 12, 0.8);
+  background: rgba(12, 12, 12, 0.95);
   border-radius: 5px;
 }
 
@@ -247,6 +248,15 @@ tooltip label {
   margin: 5px 0;
   padding: 0 10px;
   min-height: 25px;
+}
+
+/* Waybar attaches the tooltip to the label. Overlay it on the 20px icon. */
+#custom-chatgpt image {
+  margin-right: -20px;
+}
+
+#custom-chatgpt label {
+  padding-left: 20px;
 }
 
 #custom-opencode.high {

@@ -1,4 +1,5 @@
 {
+  "include": ["scripts/ai-status/modules.jsonc"],
   "layer": "top",
   "height": 20,
   "spacing": 5,
@@ -10,8 +11,9 @@
     "cpu",
     "memory",
     "custom/backup",
-    "custom/opencode",
-    "custom/chatgpt",
+    // "custom/opencode",
+    // "custom/chatgpt",
+    "group/ai-status",
     // "hyprland/workspaces",
     "tray",
     "hyprland/submap"
@@ -142,9 +144,13 @@
     "return-type": "json"
   },
   "custom/chatgpt": {
-    "interval": 30,
-    "signal": 8,
-    "exec": "bun $HOME/.config/waybar/scripts/chatgpt/index.ts",
+    "icon": true,
+    "icon-size": 20,
+    "icon-spacing": 0,
+    // Keep the tooltip label visible even when the range is hidden.
+    "format": "\u200b{text}",
+    "restart-interval": 2,
+    "exec": "bun $HOME/.config/waybar/scripts/chatgpt/index.ts --watch",
     "on-click": "bun $HOME/.config/waybar/scripts/chatgpt/index.ts --cycle",
     "exec-on-event": false,
     "return-type": "json"

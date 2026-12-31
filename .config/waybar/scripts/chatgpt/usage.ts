@@ -11,11 +11,12 @@ const limit = v.object({
   resetsAt: v.number(),
 });
 const limits = v.object({
+  planType: v.nullish(v.string()),
   primary: v.nullish(limit),
   secondary: v.nullish(limit),
 });
 const snapshot = v.object({ fetchedAt: v.number(), limits });
-type Snapshot = v.InferOutput<typeof snapshot>;
+export type Snapshot = v.InferOutput<typeof snapshot>;
 
 export function parseLimits(result: unknown) {
   const response = v.parse(
@@ -33,11 +34,16 @@ export function parseLimits(result: unknown) {
   );
 }
 
-export function windows(data: Snapshot) {
-  const available = [data.limits.primary, data.limits.secondary];
+export function splitWindows(limits: Snapshot["limits"]) {
+  const available = [limits.primary, limits.secondary];
   const weekly = available.find((w) => w?.windowDurationMins === 7 * 24 * 60);
   const short = available.find((w) => w?.windowDurationMins === 300);
   if (!weekly) throw Error("Codex returned no weekly limit");
+  return { weekly, short };
+}
+
+export function windows(data: Snapshot) {
+  const { weekly, short } = splitWindows(data.limits);
   return {
     weekly: {
       percent: weekly.usedPercent,
@@ -107,7 +113,7 @@ async function fetchLimits() {
   }
 }
 
-export async function getUsage(dir: string) {
+export async function getUsage(dir: string, force = false) {
   const path = join(dir, "chatgpt-usage.json");
   let cached: Snapshot | undefined;
   try {
@@ -115,7 +121,8 @@ export async function getUsage(dir: string) {
     const usage = windows(data);
     const now = Date.now();
     if (data.fetchedAt <= now) {
-      if (now < usage.refreshAt) return { ...usage, ...data, stale: false };
+      if (!force && now < usage.refreshAt)
+        return { ...usage, ...data, stale: false };
       cached = data;
     }
   } catch {
